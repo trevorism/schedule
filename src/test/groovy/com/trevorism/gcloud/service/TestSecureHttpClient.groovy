@@ -11,6 +11,8 @@ import com.trevorism.https.token.ObtainTokenStrategy
 
 class TestSecureHttpClient implements SecureHttpClient{
 
+    private static final String SINGLE_TASK_URL_PREFIX = "https://datastore.data.trevorism.com/object/scheduledtask/"
+
     private Gson gson = new GsonBuilder().disableHtmlEscaping().setDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'").create()
     List<ScheduledTask> tasks = []
 
@@ -30,8 +32,8 @@ class TestSecureHttpClient implements SecureHttpClient{
     }
 
     @Override
-    String get(String s) {
-        if(s == "https://datastore.data.trevorism.com/object/scheduledtask" || s == "https://datastore.data.trevorism.com/all/scheduledtask")
+    String get(String url) {
+        if(url == "https://datastore.data.trevorism.com/object/scheduledtask" || url == "https://datastore.data.trevorism.com/all/scheduledtask")
             return gson.toJson(tasks)
         if(tasks)
             return gson.toJson(tasks[0])
@@ -39,60 +41,60 @@ class TestSecureHttpClient implements SecureHttpClient{
     }
 
     @Override
-    HeadersHttpResponse get(String s, Map<String, String> map) {
-        if(s == "https://datastore.data.trevorism.com/object/scheduledtask/123")
-            return new HeadersHttpResponse("{}", map)
-        if(s == "https://datastore.data.trevorism.com/object/scheduledtask/456")
-            return new HeadersHttpResponse("{}", map)
-        return new HeadersHttpResponse(gson.toJson(tasks), map)
-    }
-
-    @Override
-    String post(String s, String s1) {
-        if(s == "https://datastore.data.trevorism.com/object/scheduledtask"){
-            ScheduledTask st = gson.fromJson(s1, ScheduledTask)
-            tasks << st
-            return gson.toJson(st)
+    HeadersHttpResponse get(String url, Map<String, String> headers) {
+        if(url.startsWith(SINGLE_TASK_URL_PREFIX)) {
+            ScheduledTask matchingTask = tasks.find { it.id == url.substring(SINGLE_TASK_URL_PREFIX.length()) }
+            return new HeadersHttpResponse(matchingTask ? gson.toJson(matchingTask) : "{}", headers)
         }
-        return s1
+        return new HeadersHttpResponse(gson.toJson(tasks), headers)
     }
 
     @Override
-    HeadersHttpResponse post(String s, String s1, Map<String, String> map) {
-        return new HeadersHttpResponse(s1, map)
+    String post(String url, String body) {
+        if(url == "https://datastore.data.trevorism.com/object/scheduledtask"){
+            ScheduledTask task = gson.fromJson(body, ScheduledTask)
+            tasks << task
+            return gson.toJson(task)
+        }
+        return body
     }
 
     @Override
-    String put(String s, String s1) {
+    HeadersHttpResponse post(String url, String body, Map<String, String> headers) {
+        return new HeadersHttpResponse(body, headers)
+    }
+
+    @Override
+    String put(String url, String body) {
         tasks.remove(0)
-        ScheduledTask st = gson.fromJson(s1, ScheduledTask)
-        tasks << st
-        return gson.toJson(st)
+        ScheduledTask task = gson.fromJson(body, ScheduledTask)
+        tasks << task
+        return gson.toJson(task)
     }
 
     @Override
-    HeadersHttpResponse put(String s, String s1, Map<String, String> map) {
+    HeadersHttpResponse put(String url, String body, Map<String, String> headers) {
         return null
     }
 
     @Override
-    String patch(String s, String s1) {
+    String patch(String url, String body) {
         return null
     }
 
     @Override
-    HeadersHttpResponse patch(String s, String s1, Map<String, String> map) {
+    HeadersHttpResponse patch(String url, String body, Map<String, String> headers) {
         return null
     }
 
     @Override
-    String delete(String s) {
+    String delete(String url) {
         tasks.remove(0)
         return "{}"
     }
 
     @Override
-    HeadersHttpResponse delete(String s, Map<String, String> map) {
-        return new HeadersHttpResponse("{}", map)
+    HeadersHttpResponse delete(String url, Map<String, String> headers) {
+        return new HeadersHttpResponse("{}", headers)
     }
 }

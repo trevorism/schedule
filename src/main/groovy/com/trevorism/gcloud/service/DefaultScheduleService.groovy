@@ -1,10 +1,10 @@
 package com.trevorism.gcloud.service
 
-import com.google.cloud.tasks.v2beta3.*
+import com.google.cloud.tasks.v2beta3.HttpMethod
+import com.google.cloud.tasks.v2beta3.HttpRequest
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.protobuf.ByteString
-import com.google.protobuf.Timestamp
 import com.trevorism.PropertiesProvider
 import com.trevorism.data.FastDatastoreRepository
 import com.trevorism.data.Repository
@@ -28,23 +28,31 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
-import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 
 @jakarta.inject.Singleton
 class DefaultScheduleService implements ScheduleService {
 
     private static final Logger log = LoggerFactory.getLogger(DefaultScheduleService)
 
+    private static final Duration ENQUEUE_HORIZON = Duration.ofMinutes(65)
+
     private Gson gson = new GsonBuilder().disableHtmlEscaping().setDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'").create()
     private HttpClient singletonClient = new JsonHttpClient()
     private SecureHttpClient internalTokenHttpClient
+    private Clock clock = Clock.systemUTC()
 
     @Inject
     private SecureHttpClient secureHttpClient
     @Inject
     PropertiesProvider propertiesProvider
+    @Inject
+    private TaskQueue taskQueue
 
     @Override
     ScheduledTask create(ScheduledTask schedule, String tenantId) {
@@ -68,10 +76,12 @@ class DefaultScheduleService implements ScheduleService {
         ScheduledTaskValidator.validate(schedule)
 
         ScheduledTask existingTask = get(id)
+        schedule.id = existingTask.id
         schedule.tenantId = existingTask.tenantId
         Repository<ScheduledTask> repository = new FastDatastoreRepository<>(ScheduledTask, secureHttpClient)
         schedule = repository.update(existingTask.id, schedule)
 
+        cancelSupersededRuns(existingTask, schedule)
         enqueue(schedule, repository)
         return schedule
     }
@@ -90,8 +100,22 @@ class DefaultScheduleService implements ScheduleService {
         ScheduledTask task = findById(repository, id)
         if (task) {
             repository.delete(task.id)
+            cancelSupersededRuns(task, null)
         }
         return task
+    }
+
+    private void cancelSupersededRuns(ScheduledTask previous, ScheduledTask current) {
+        Instant now = Instant.now(clock)
+        List<String> supersededTaskIds = queuedTaskIds(previous, now) - queuedTaskIds(current, now)
+        supersededTaskIds.each { String taskId -> taskQueue.delete(taskId) }
+    }
+
+    private static List<String> queuedTaskIds(ScheduledTask schedule, Instant now) {
+        if (!schedule) {
+            return []
+        }
+        runTimesToEnqueue(schedule, now).collect { Instant runTime -> taskId(schedule, runTime) }
     }
 
     private static ScheduledTask findById(Repository<ScheduledTask> repository, String id) {
@@ -116,10 +140,10 @@ class DefaultScheduleService implements ScheduleService {
     }
 
     private void enqueueWithToken(ScheduledTask schedule, Repository<ScheduledTask> repository, String internalToken) {
-        ScheduleType type = ScheduleTypeFactory.create(schedule.type)
-        if (shouldBeEnqueued(schedule, type)) {
+        List<Instant> runTimes = runTimesToEnqueue(schedule, Instant.now(clock))
+        if (runTimes) {
             String token = internalToken ?: getInternalToken(schedule.tenantId)
-            enqueueSchedule(schedule, type, repository, token)
+            enqueueSchedule(schedule, runTimes, repository, token)
         }
     }
 
@@ -151,28 +175,24 @@ class DefaultScheduleService implements ScheduleService {
         return immediates
     }
 
-    private void enqueueSchedule(ScheduledTask schedule, ScheduleType scheduleType, Repository<ScheduledTask> repository, String internalToken) {
-        long nowMillis = Instant.now().toEpochMilli()
-        long scheduleSeconds = (long)((nowMillis + scheduleType.getCountdownMillis(schedule)) / 1000)
-
-        log.info("Enqueuing schedule ${schedule.name} for ${scheduleSeconds - (nowMillis / 1000)} seconds from now")
+    private void enqueueSchedule(ScheduledTask schedule, List<Instant> runTimes, Repository<ScheduledTask> repository, String internalToken) {
         HttpRequest httpRequest = constructHttpRequest(schedule, internalToken)
+        runTimes.each { Instant runTime ->
+            log.info("Enqueuing schedule ${schedule.name} to run at ${runTime}")
+            taskQueue.create(taskId(schedule, runTime), runTime, httpRequest)
+        }
 
-        Task.Builder taskBuilder = Task.newBuilder()
-                .setScheduleTime(Timestamp.newBuilder().setSeconds(scheduleSeconds).build())
-                .setHttpRequest(httpRequest)
-        final CloudTasksClient client = CloudTasksClient.create()
-        final String queuePath = QueueName.of("trevorism-action", "us-east4", "default").toString()
-        Task task = client.createTask(queuePath, taskBuilder.build())
-
-        if (task.name && scheduleType.name == "immediate") {
+        if (ScheduleTypeFactory.create(schedule.type).name == ScheduleTypeFactory.IMMEDIATE) {
             schedule.enabled = false
             log.debug("Updating schedule.enabled to false since the schedule is already enqueued. This avoids accidental multiple invocations.")
             repository.update(schedule.id, schedule)
         }
+    }
 
-        client.shutdown()
-        client.awaitTermination(3, TimeUnit.SECONDS)
+    private static String taskId(ScheduledTask schedule, Instant runTime) {
+        CRC32 requestChecksum = new CRC32()
+        requestChecksum.update([schedule.endpoint, schedule.httpMethod, schedule.requestJson].join("\n").getBytes(StandardCharsets.UTF_8))
+        "${schedule.id}-${runTime.toEpochMilli()}-${Long.toHexString(requestChecksum.value)}".replaceAll(/[^A-Za-z0-9_-]/, "_")
     }
 
     private HttpRequest constructHttpRequest(ScheduledTask schedule, String scheduleToken) {
@@ -194,21 +214,12 @@ class DefaultScheduleService implements ScheduleService {
         httpBuilder.build()
     }
 
-    private static boolean shouldBeEnqueued(ScheduledTask scheduledTask, ScheduleType scheduleType) {
-        long nowMillis = Instant.now().toEpochMilli()
-        long startDateMillis = scheduledTask.startDate.getTime()
-        long scheduleTimeMillis = scheduleType.getCountdownMillis(scheduledTask)
-
-        if (scheduleTimeMillis == ScheduleType.WILL_NEVER_ENQUEUE) {
-            return false
+    private static List<Instant> runTimesToEnqueue(ScheduledTask schedule, Instant now) {
+        if (!schedule.enabled) {
+            return []
         }
-        if (nowMillis + ScheduleType.HOURS_IN_MILLISECONDS < startDateMillis) {
-            return false
-        }
-        if (scheduleTimeMillis > ScheduleType.HOURS_IN_MILLISECONDS) {
-            return false
-        }
-        return scheduledTask.enabled
+        ScheduleType type = ScheduleTypeFactory.create(schedule.type)
+        type.runTimesUntil(schedule, now, now.plus(ENQUEUE_HORIZON))
     }
 
     private String getInternalToken(String tenantId) {
