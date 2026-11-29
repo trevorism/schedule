@@ -1,3 +1,7 @@
+## 2.8.0
+
+Fix schedules that were missed, duplicated, or run on the wrong day: daily tasks during the 23:00 UTC hour, weekly tasks just after midnight, and runs at the edge of the hourly sweep. Each run is now enqueued as a named Cloud Task, so overlapping enqueues are de-duplicated, and updating or deleting a schedule cancels its pending run.
+
 ## 2.7.1
 
 Fix a few bugs with versioning and passing secrets.
