@@ -65,17 +65,17 @@ class TestScheduleService implements ScheduleService {
     }
 
     static ScheduledTask createTestScheduledTaskNow() {
-        new ScheduledTask(id:"123", name: "test", type: "minute", startDate: Date.from(ZonedDateTime.now(ZoneOffset.UTC).toInstant()), enabled: false, requestJson: "{}",
+        new ScheduledTask(id:"123", name: "test", type: "immediate", startDate: Date.from(ZonedDateTime.now(ZoneOffset.UTC).toInstant()), enabled: false, requestJson: "{}",
                 endpoint:"https://endpoint-tester.testing.trevorism.com/api/json")
     }
 
     static ScheduledTask createTestScheduledEarlier() {
-        new ScheduledTask(id:"123", name: "test", type: "minute", startDate: Date.from(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(60*30).toInstant()), enabled: false, requestJson: "{}",
+        new ScheduledTask(id:"123", name: "test", type: "immediate", startDate: Date.from(ZonedDateTime.now(ZoneOffset.UTC).minusSeconds(60*30).toInstant()), enabled: false, requestJson: "{}",
                 endpoint:"https://endpoint-tester.testing.trevorism.com/api/json")
     }
 
     static ScheduledTask createTestScheduledLater() {
-        new ScheduledTask(id:"123", name: "test", type: "minute", startDate: Date.from(ZonedDateTime.now(ZoneOffset.UTC).plusSeconds(30).toInstant()), enabled: false, requestJson: "{}",
+        new ScheduledTask(id:"123", name: "test", type: "immediate", startDate: Date.from(ZonedDateTime.now(ZoneOffset.UTC).plusSeconds(30).toInstant()), enabled: false, requestJson: "{}",
                 endpoint:"https://endpoint-tester.testing.trevorism.com/api/json")
     }
 }

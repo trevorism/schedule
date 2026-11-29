@@ -151,14 +151,18 @@ class DefaultScheduleService implements ScheduleService {
     boolean enqueueAll() {
         List<ScheduledTask> list = getScheduledTasksAcrossAllTenants()
         Map<String, String> internalTokensByTenant = [:]
-        list.each { ScheduledTask st ->
-            if (!internalTokensByTenant.containsKey(st.tenantId)) {
-                internalTokensByTenant.put(st.tenantId, getInternalToken(st.tenantId))
+        list.each { ScheduledTask schedule ->
+            try {
+                if (!internalTokensByTenant.containsKey(schedule.tenantId)) {
+                    internalTokensByTenant.put(schedule.tenantId, getInternalToken(schedule.tenantId))
+                }
+                String token = internalTokensByTenant.get(schedule.tenantId)
+                SecureHttpClient httpInternalClient = new SecureHttpClientBase(singletonClient, new ObtainTokenFromParameter(token)) {}
+                Repository<ScheduledTask> repository = new FastDatastoreRepository<>(ScheduledTask, httpInternalClient)
+                enqueueWithToken(schedule, repository, token)
+            } catch (Exception enqueueFailure) {
+                log.error("Unable to enqueue schedule ${schedule.id} (${schedule.name}); continuing with the remaining schedules", enqueueFailure)
             }
-            String token = internalTokensByTenant.get(st.tenantId)
-            SecureHttpClient httpInternalClient = new SecureHttpClientBase(singletonClient, new ObtainTokenFromParameter(token)) {}
-            Repository<ScheduledTask> repository = new FastDatastoreRepository<>(ScheduledTask, httpInternalClient)
-            enqueueWithToken(st, repository, token)
         }
         return list
     }

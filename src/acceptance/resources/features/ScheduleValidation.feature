@@ -1,5 +1,5 @@
 Feature: Scheduled task validation
-  A scheduled task must have a name, a supported http method and an endpoint before it can be created
+  A scheduled task must have a name, a supported http method, an endpoint, a supported type and a start date before it can be created
 
   Background:
     Given the schedule application is alive
@@ -47,3 +47,31 @@ Feature: Scheduled task validation
     When a task is created with the endpoint "schedule.action.trevorism.com/ping"
     Then the task is created successfully
     And the stored endpoint is "https://schedule.action.trevorism.com/ping"
+
+  Scenario Outline: The unsupported type <type> is rejected
+    When a task is created with the type "<type>"
+    Then the request is rejected
+
+    Examples:
+      | type    |
+      | monthly |
+      | minute  |
+
+  Scenario Outline: The type <type> is stored lowercase
+    When a task is created with the type "<type>"
+    Then the task is created successfully
+    And the stored task type is "<stored>"
+
+    Examples:
+      | type   | stored |
+      | Daily  | daily  |
+      | WEEKLY | weekly |
+
+  Scenario: A task without a type defaults to immediate
+    When a task is created without a type
+    Then the task is created successfully
+    And the stored task type is "immediate"
+
+  Scenario: A task without a start date is rejected
+    When a task is created without a start date
+    Then the request is rejected

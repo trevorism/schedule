@@ -48,7 +48,7 @@ class DefaultScheduleServiceTest {
 
     @Test
     void testCreate() {
-        ScheduledTask task = new ScheduledTask(id: "456", name: "test2", type: "minute", startDate: new Date(), enabled: false, endpoint: "endpoint", httpMethod: "get")
+        ScheduledTask task = new ScheduledTask(id: "456", name: "test2", type: "immediate", startDate: new Date(), enabled: false, endpoint: "endpoint", httpMethod: "get")
         ScheduledTask createdTask = scheduleService.create(task, null)
         assert scheduleService.list().size() == 2
         assert createdTask.id
@@ -187,6 +187,29 @@ class DefaultScheduleServiceTest {
         ScheduledTask task = dailyTask()
         task.id = "a/b c"
         assert DefaultScheduleService.taskId(task, NOW) ==~ /[A-Za-z0-9_-]+/
+    }
+
+    @Test
+    void testEnqueueAllContinuesPastAScheduleThatFailsToEnqueue() {
+        ScheduledTask failingSchedule = dailyTask()
+        ScheduledTask healthySchedule = dailyTask()
+        healthySchedule.id = "790"
+        datastore.tasks = [failingSchedule, healthySchedule]
+        scheduleService.taskQueue = [
+                create: { String taskId, Instant runTime, HttpRequest request ->
+                    if (taskId.startsWith("789-")) {
+                        throw new IllegalStateException("Cloud Tasks rejected the task")
+                    }
+                    createdTaskIds << taskId
+                },
+                delete: { String taskId -> deletedTaskIds << taskId }
+        ] as TaskQueue
+        scheduleService.clock = Clock.fixed(Instant.parse("2026-11-27T23:30:11Z"), ZoneOffset.UTC)
+
+        scheduleService.enqueueAll()
+
+        assert createdTaskIds.size() == 1
+        assert createdTaskIds[0].startsWith("790-")
     }
 
     @Test

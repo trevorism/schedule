@@ -31,7 +31,7 @@ class ScheduleControllerTest {
         assert list
         assert list.size() == 1
         assert list[0].name == "test"
-        assert list[0].type == "minute"
+        assert list[0].type == "immediate"
         assert !list[0].enabled
 
     }
@@ -40,7 +40,7 @@ class ScheduleControllerTest {
     void testGet() {
         ScheduledTask task = scheduleController.get("123")
         assert task.id == "123"
-        assert task.type == "minute"
+        assert task.type == "immediate"
         assert !task.enabled
 
         assert !scheduleController.get("blah")

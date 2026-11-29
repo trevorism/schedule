@@ -14,7 +14,7 @@ class ScheduledTask {
     @Schema(description = "Unique name of the task")
     String name
 
-    @Schema(description = "The type of scheduling task (daily, hourly, or immediate)", example = "daily")
+    @Schema(description = "The type of scheduling task (immediate, hourly, daily, or weekly)", example = "daily")
     String type
     @Schema(description = "When the task will start")
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")

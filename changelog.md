@@ -1,3 +1,7 @@
+## 2.8.1
+
+A schedule that fails to enqueue no longer stops the hourly sweep for the schedules after it. Reject schedules with an unsupported type or no start date instead of silently running them once or never; types are now case-insensitive and default to immediate.
+
 ## 2.8.0
 
 Fix schedules that were missed, duplicated, or run on the wrong day: daily tasks during the 23:00 UTC hour, weekly tasks just after midnight, and runs at the edge of the hourly sweep. Each run is now enqueued as a named Cloud Task, so overlapping enqueues are de-duplicated, and updating or deleting a schedule cancels its pending run.

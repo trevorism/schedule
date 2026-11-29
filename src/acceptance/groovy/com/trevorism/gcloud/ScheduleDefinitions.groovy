@@ -55,6 +55,22 @@ When(~/^a task is created with the endpoint "(.*)"$/) { String endpoint ->
     attemptCreateTask(dormantTask([endpoint: endpoint]))
 }
 
+When(~/^a task is created with the type "(.*)"$/) { String type ->
+    attemptCreateTask(dormantTask([type: type]))
+}
+
+When(~/^a task is created without a type$/) { ->
+    Map task = dormantTask()
+    task.remove("type")
+    attemptCreateTask(task)
+}
+
+When(~/^a task is created without a start date$/) { ->
+    Map task = dormantTask()
+    task.remove("startDate")
+    attemptCreateTask(task)
+}
+
 When(~/^the task type is updated to "(.*)"$/) { String type ->
     Map current = fetchById(lastTask.id as String)
     current.type = type
