@@ -1,8 +1,9 @@
 package com.trevorism.gcloud.service.type
 
-import com.trevorism.gcloud.webapi.controller.TestScheduleService
+import com.trevorism.gcloud.schedule.model.ScheduledTask
 import org.junit.jupiter.api.Test
 
+import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -10,6 +11,8 @@ import java.time.ZonedDateTime
  * @author tbrooks
  */
 class DailyScheduleTypeTest {
+
+    private static final ZonedDateTime NOW = ZonedDateTime.of(2026,11,27,23,5,0,0,ZoneId.of("UTC"))
 
     @Test
     void testGetName() {
@@ -19,29 +22,27 @@ class DailyScheduleTypeTest {
 
     @Test
     void testGetCountdownMillis() {
-        def type = new DailyScheduleType()
-
-        long millisForEarlier = type.getCountdownMillis(TestScheduleService.createTestScheduledEarlier())
-
-        assert -1L == type.getCountdownMillis(TestScheduleService.createTestScheduledTaskNow())
-        assert -1L == millisForEarlier || 84600000L == millisForEarlier //this can happen if the hour UTC > 23
-        assert type.getCountdownMillis(TestScheduleService.createTestScheduledLater()) > 0
-        assert type.getCountdownMillis(TestScheduleService.createTestScheduledLater()) < 1000 * 60 * 60
-
+        assert 0L == countdownMillis(NOW, NOW)
+        assert Duration.ofHours(23).plusMinutes(30).toMillis() == countdownMillis(NOW, NOW.minusMinutes(30))
+        assert Duration.ofSeconds(30).toMillis() == countdownMillis(NOW, NOW.plusSeconds(30))
     }
 
     @Test
     void testSecondsLaterCase(){
-        def type = new DailyScheduleType()
-        long millis = type.getCountdownMillis(TestScheduleService.createTestScheduledLater())
-        assert millis <= 30100 && millis != -1
+        long millis = countdownMillis(NOW, NOW.minusDays(7).plusSeconds(30))
+        assert millis == 30000
+    }
+
+    @Test
+    void testNoStartDateNeverRuns(){
+        assert !new DailyScheduleType().runTimesUntil(new ScheduledTask(), NOW.toInstant(), NOW.plusDays(7).toInstant())
     }
 
     @Test
     void testEdgeCaseOverADayBreak(){
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,5,10,0,30,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2022,5,9,23,50,30,0,ZoneId.of("UTC"))
-        long countdownTime = getCountdownMillisBasedOnDailyLogic(now, desiredTime)
+        long countdownTime = countdownMillis(now, desiredTime)
         assert countdownTime == 2400000
     }
 
@@ -49,7 +50,7 @@ class DailyScheduleTypeTest {
     void testEdgeCaseOverADayBreakFromPreviousDay(){
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,5,5,0,30,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2022,5,9,23,50,30,0,ZoneId.of("UTC"))
-        long countdownTime = getCountdownMillisBasedOnDailyLogic(now, desiredTime)
+        long countdownTime = countdownMillis(now, desiredTime)
         assert countdownTime == 2400000
     }
 
@@ -57,23 +58,23 @@ class DailyScheduleTypeTest {
     void testFarApartSameDay(){
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,5,9,6,30,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2022,5,9,18,55,30,0,ZoneId.of("UTC"))
-        long countdownTime = getCountdownMillisBasedOnDailyLogic(now, desiredTime)
-        assert countdownTime == -1
+        long countdownTime = countdownMillis(now, desiredTime)
+        assert countdownTime == Duration.ofHours(11).plusMinutes(35).toMillis()
     }
 
     @Test
     void testFarApartSameDayInFuture(){
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,5,9,18,30,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2022,5,9,6,55,30,0,ZoneId.of("UTC"))
-        long countdownTime = getCountdownMillisBasedOnDailyLogic(now, desiredTime)
-        assert countdownTime == -1
+        long countdownTime = countdownMillis(now, desiredTime)
+        assert countdownTime == Duration.ofHours(11).plusMinutes(35).toMillis()
     }
 
     @Test
     void testEdgeCaseOverAYearBreak(){
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,1,1,0,20,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2021,12,31,23,30,30,0,ZoneId.of("UTC"))
-        long countdownTime = getCountdownMillisBasedOnDailyLogic(now, desiredTime)
+        long countdownTime = countdownMillis(now, desiredTime)
         assert countdownTime == 3000000
     }
 
@@ -81,24 +82,20 @@ class DailyScheduleTypeTest {
     void testEdgeCaseOverAYearBreakFromPreviousYear(){
         ZonedDateTime desiredTime = ZonedDateTime.of(2021,1,1,0,20,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2021,12,31,23,30,30,0,ZoneId.of("UTC"))
-        long countdownTime = getCountdownMillisBasedOnDailyLogic(now, desiredTime)
+        long countdownTime = countdownMillis(now, desiredTime)
         assert countdownTime == 3000000
     }
 
-    private static long getCountdownMillisBasedOnDailyLogic(ZonedDateTime now, ZonedDateTime desiredTime) {
-        ZonedDateTime targetTime = now.withMinute(desiredTime.getMinute()).withSecond(desiredTime.getSecond())
+    @Test
+    void testLaterInTheElevenPmHourRunsToday(){
+        ZonedDateTime desiredTime = ZonedDateTime.of(2026,11,23,23,35,0,0,ZoneId.of("UTC"))
+        long countdownTime = countdownMillis(NOW, desiredTime)
+        assert countdownTime == Duration.ofMinutes(30).toMillis()
+    }
 
-        if(now.getHour() == 23){
-            ZonedDateTime myDay = now.plusDays(1)
-            targetTime = targetTime.withYear(myDay.getYear()).withMonth(myDay.getMonthValue())
-                    .withDayOfMonth(myDay.getDayOfMonth()).withHour(desiredTime.getHour())
-        }
-
-        long countdownTime = targetTime.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()
-        if(countdownTime <= 0){
-            return -1
-        }
-        return countdownTime
+    private static long countdownMillis(ZonedDateTime now, ZonedDateTime desiredTime) {
+        ScheduledTask task = new ScheduledTask(startDate: Date.from(desiredTime.toInstant()))
+        Duration.between(now.toInstant(), new DailyScheduleType().nextRunTime(task, now.toInstant())).toMillis()
     }
 
 }

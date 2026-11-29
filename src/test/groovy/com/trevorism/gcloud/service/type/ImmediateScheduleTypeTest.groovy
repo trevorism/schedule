@@ -1,8 +1,10 @@
 package com.trevorism.gcloud.service.type
 
-import com.trevorism.gcloud.webapi.controller.TestScheduleService
+import com.trevorism.gcloud.schedule.model.ScheduledTask
 import org.junit.jupiter.api.Test
 
+import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -10,6 +12,8 @@ import java.time.ZonedDateTime
  * @author tbrooks
  */
 class ImmediateScheduleTypeTest {
+
+    private static final ZonedDateTime NOW = ZonedDateTime.of(2026,11,27,23,5,0,0,ZoneId.of("UTC"))
 
     @Test
     void testGetName() {
@@ -19,21 +23,18 @@ class ImmediateScheduleTypeTest {
 
     @Test
     void testGetCountdownMillis() {
-        def type = new ImmediateScheduleType()
-        assert type.getCountdownMillis(TestScheduleService.createTestScheduledTaskNow()) == 0
+        assert countdownMillis(NOW, NOW) == 0
     }
 
     @Test
     void testSecondsLaterCase(){
-        def type = new ImmediateScheduleType()
-        long millis = type.getCountdownMillis(TestScheduleService.createTestScheduledLater())
-        assert millis <= 30000 && millis != -1
+        long millis = countdownMillis(NOW, NOW.plusSeconds(30))
+        assert millis == 30000
     }
 
     @Test
     void testPastCase(){
-        def type = new ImmediateScheduleType()
-        assert type.getCountdownMillis(TestScheduleService.createTestScheduledEarlier()) == 0
+        assert countdownMillis(NOW, NOW.minusMinutes(30)) == 0
     }
 
     @Test
@@ -41,10 +42,7 @@ class ImmediateScheduleTypeTest {
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,5,10,12,30,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2022,5,10,11,30,30,0,ZoneId.of("UTC"))
 
-        long countdownTime = desiredTime.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()
-        if(countdownTime > 0 && countdownTime < ScheduleType.HOURS_IN_MILLISECONDS){
-            assert false
-        }
+        long countdownTime = countdownMillis(now, desiredTime)
         assert countdownTime == 3600000
     }
 
@@ -53,7 +51,7 @@ class ImmediateScheduleTypeTest {
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,5,10,0,30,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2022,5,9,23,50,30,0,ZoneId.of("UTC"))
 
-        long countdownTime = desiredTime.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()
+        long countdownTime = countdownMillis(now, desiredTime)
         assert countdownTime == 2400000
     }
 
@@ -62,7 +60,19 @@ class ImmediateScheduleTypeTest {
         ZonedDateTime desiredTime = ZonedDateTime.of(2022,1,1,0,20,30,0,ZoneId.of("UTC"))
         ZonedDateTime now = ZonedDateTime.of(2021,12,31,23,30,30,0,ZoneId.of("UTC"))
 
-        long countdownTime = desiredTime.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()
+        long countdownTime = countdownMillis(now, desiredTime)
         assert countdownTime == 3000000
+    }
+
+    @Test
+    void testStartDateBeyondTheHorizonIsNotYetDue(){
+        ScheduledTask task = new ScheduledTask(startDate: Date.from(NOW.plusHours(3).toInstant()))
+        assert !new ImmediateScheduleType().runTimesUntil(task, NOW.toInstant(), NOW.plusHours(1).toInstant())
+    }
+
+    private static long countdownMillis(ZonedDateTime now, ZonedDateTime desiredTime) {
+        ScheduledTask task = new ScheduledTask(startDate: Date.from(desiredTime.toInstant()))
+        Instant runTime = new ImmediateScheduleType().runTimesUntil(task, now.toInstant(), now.plusDays(1).toInstant()).first()
+        Math.max(0L, Duration.between(now.toInstant(), runTime).toMillis())
     }
 }
