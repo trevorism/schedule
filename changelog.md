@@ -1,3 +1,8 @@
+## 2.9.0
+
+Verify access tokens with the shared `TokenVerifier` (micronaut-utility-beans 2.3.0): RS256 tokens signed by a key in
+auth's published key set are accepted alongside legacy HS512 tokens, which still need `signingKey`.
+
 ## 2.8.1
 
 A schedule that fails to enqueue no longer stops the hourly sweep for the schedules after it. Reject schedules with an unsupported type or no start date instead of silently running them once or never; types are now case-insensitive and default to immediate.
