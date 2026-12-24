@@ -59,14 +59,14 @@ dependencies {
 
     implementation 'com.google.code.gson:gson:2.15.0'
     implementation 'com.google.cloud:google-cloud-tasks:2.106.0'
-    implementation 'com.trevorism:micronaut-utility-beans:3.0.1'
+    implementation 'com.trevorism:micronaut-utility-beans:3.0.2'
     implementation 'com.trevorism:datastore-client:4.2.1'
 
     testImplementation 'com.trevorism:test-result-events:0.3.0'
 
     acceptanceImplementation 'io.cucumber:cucumber-groovy:6.10.4'
     acceptanceImplementation "ch.qos.logback:logback-classic:1.6.10"
-    acceptanceImplementation 'com.trevorism:secure-http-utils:3.3.0'
+    acceptanceImplementation 'com.trevorism:secure-http-utils:3.4.0'
     acceptanceImplementation 'com.google.code.gson:gson:2.15.0'
 }
 
