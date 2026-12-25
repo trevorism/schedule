@@ -9,6 +9,7 @@ import com.google.cloud.tasks.v2beta3.QueueName
 import com.google.cloud.tasks.v2beta3.Task
 import com.google.cloud.tasks.v2beta3.TaskName
 import com.google.protobuf.Timestamp
+import groovy.transform.TypeChecked
 import jakarta.inject.Singleton
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -16,6 +17,7 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
+@TypeChecked
 @Singleton
 class CloudTasksQueue implements TaskQueue {
 
